@@ -6,73 +6,111 @@ use App\Models\Area;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use RuntimeException;
 
 class DevelopmentUserSeeder extends Seeder
 {
-    private const DEVELOPMENT_PASSWORD = 'Demo1234!';
-
     public function run(): void
     {
-        $users = [
-            [
-                'email' => 'solicitante@example.test',
-                'role' => 'Solicitante',
-                'area' => null,
-                'document_number' => 'DEV-SOL-001',
-                'first_name' => 'Cuenta',
-                'last_name' => 'Solicitante',
-            ],
-            [
-                'email' => 'mesa.partes@example.test',
-                'role' => 'Mesa de Partes',
-                'area' => 'MP-SA',
-                'document_number' => 'DEV-MP-001',
-                'first_name' => 'Cuenta',
-                'last_name' => 'Mesa de Partes',
-            ],
-            [
-                'email' => 'responsable.area@example.test',
-                'role' => 'Responsable de área',
-                'area' => 'CDSI',
-                'document_number' => 'DEV-RA-001',
-                'first_name' => 'Cuenta',
-                'last_name' => 'Responsable',
-            ],
-            [
-                'email' => 'administrador@example.test',
-                'role' => 'Administrador',
-                'area' => 'UADM',
-                'document_number' => 'DEV-ADM-001',
-                'first_name' => 'Cuenta',
-                'last_name' => 'Administradora',
-            ],
-        ];
+        if (! config('development-users.enabled')) {
+            return;
+        }
 
-        foreach ($users as $data) {
-            $role = Role::query()->where('name', $data['role'])->firstOrFail();
-            $areaId = $data['area'] === null
-                ? null
-                : Area::query()->where('code', $data['area'])->firstOrFail()->id;
+        $users = $this->validatedUsers();
 
-            $user = User::query()->firstOrNew(['email' => $data['email']]);
-            $user->fill([
-                'role_id' => $role->id,
-                'area_id' => $areaId,
-                'document_type' => 'FICTICIO',
-                'document_number' => $data['document_number'],
-                'first_name' => $data['first_name'],
-                'last_name' => $data['last_name'],
-                'phone' => null,
-                'active' => true,
-            ]);
-            $user->email_verified_at = '2026-01-01 00:00:00';
+        DB::transaction(function () use ($users): void {
+            foreach ($users as $data) {
+                $role = Role::query()->where('name', $data['role'])->firstOrFail();
+                $areaId = $data['area'] === null
+                    ? null
+                    : Area::query()->where('code', $data['area'])->firstOrFail()->id;
 
-            if (! $user->exists) {
-                $user->password = Hash::make(self::DEVELOPMENT_PASSWORD);
+                $user = User::query()
+                    ->where('document_number', $data['document_number'])
+                    ->orWhere('email', $data['email'])
+                    ->first() ?? new User;
+
+                $passwordChanged = ! $user->exists || ! Hash::check($data['password'], (string) $user->password);
+
+                $user->fill([
+                    'role_id' => $role->id,
+                    'area_id' => $areaId,
+                    'document_type' => 'FICTICIO',
+                    'document_number' => $data['document_number'],
+                    'first_name' => $data['first_name'],
+                    'last_name' => $data['last_name'],
+                    'email' => $data['email'],
+                    'phone' => null,
+                    'active' => true,
+                ]);
+                $user->email_verified_at = '2026-01-01 00:00:00';
+
+                if ($passwordChanged) {
+                    $user->password = $data['password'];
+                    $user->remember_token = Str::random(60);
+                }
+
+                $user->save();
+
+                if ($passwordChanged && $user->wasRecentlyCreated === false) {
+                    DB::table('sessions')->where('user_id', $user->id)->delete();
+                }
+            }
+        });
+    }
+
+    /** @return list<array{email: string, password: string, role: string, area: string|null, document_number: string, first_name: string, last_name: string}> */
+    private function validatedUsers(): array
+    {
+        $defaultPassword = (string) config('development-users.default_password', '');
+        $configuredUsers = config('development-users.users', []);
+
+        if (! is_array($configuredUsers) || $configuredUsers === []) {
+            throw new RuntimeException('No hay cuentas de desarrollo configuradas.');
+        }
+
+        $users = [];
+        $emails = [];
+        $documentNumbers = [];
+
+        foreach ($configuredUsers as $configuredUser) {
+            if (! is_array($configuredUser)) {
+                throw new RuntimeException('La configuración de cuentas de desarrollo no es válida.');
             }
 
-            $user->save();
+            $email = Str::lower(trim((string) ($configuredUser['email'] ?? '')));
+            $password = (string) (($configuredUser['password'] ?? null) ?: $defaultPassword);
+            $documentNumber = trim((string) ($configuredUser['document_number'] ?? ''));
+
+            if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                throw new RuntimeException('Una cuenta de desarrollo tiene un correo inválido.');
+            }
+
+            if (strlen($password) < 8) {
+                throw new RuntimeException('Cada cuenta de desarrollo necesita una contraseña de al menos 8 caracteres.');
+            }
+
+            if ($documentNumber === '') {
+                throw new RuntimeException('Cada cuenta de desarrollo necesita un documento ficticio.');
+            }
+
+            if (isset($emails[$email]) || isset($documentNumbers[$documentNumber])) {
+                throw new RuntimeException('Las cuentas de desarrollo no pueden repetir correo o documento.');
+            }
+
+            $emails[$email] = true;
+            $documentNumbers[$documentNumber] = true;
+            $users[] = [
+                ...$configuredUser,
+                'email' => $email,
+                'password' => $password,
+                'document_number' => $documentNumber,
+            ];
         }
+
+        return $users;
     }
 }

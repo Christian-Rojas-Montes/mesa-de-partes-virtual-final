@@ -4,7 +4,7 @@ Este documento prepara el sistema para un alojamiento Laravel con dominio y HTTP
 
 ## Requisitos
 
-- Linux recomendado, PHP 8.2 o superior y Composer 2.
+- Linux recomendado, PHP 8.4.1 o superior y Composer 2.
 - Extensiones PHP: Ctype, cURL, DOM/XML, Fileinfo, Filter, Hash, JSON, Mbstring, OpenSSL, PDO MySQL, Session, Tokenizer, Phar y Zlib.
 - MySQL 8 o MariaDB compatible, con `utf8mb4`, zona horaria coherente y usuario de privilegios mínimos.
 - Node.js compatible con `package-lock.json` y npm para compilar Vite. Node no es necesario durante la ejecución si los assets ya fueron compilados.

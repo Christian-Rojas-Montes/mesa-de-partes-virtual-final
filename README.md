@@ -4,7 +4,7 @@ Versión candidata del sistema documentario del Instituto de Educación Superior
 
 ## Tecnologías y requisitos
 
-- PHP 8.2 o superior y extensiones requeridas por Laravel.
+- PHP 8.4.1 o superior y extensiones requeridas por Laravel.
 - Laravel 12, Blade y Bootstrap 5.
 - MySQL/MariaDB; SQLite se utiliza en pruebas cuando corresponde.
 - Composer 2, Node.js compatible con Vite 6 y npm.
@@ -28,7 +28,7 @@ php artisan storage:link
 php artisan serve
 ```
 
-Los seeders crean catálogos base y cuentas ficticias únicamente en desarrollo. Sus identificadores están descritos en [docs/development-users.md](docs/development-users.md); las claves se administran fuera de la documentación y deben renovarse antes de cualquier despliegue.
+Los seeders siempre crean los catálogos base. Las cuentas ficticias son opcionales y deben habilitarse mediante variables de entorno; su configuración segura está descrita en [docs/development-users.md](docs/development-users.md). Las claves se administran fuera del repositorio y deben renovarse antes de cualquier despliegue.
 
 ## Ejecución, pruebas y build
 
